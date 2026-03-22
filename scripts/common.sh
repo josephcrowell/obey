@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Common functions for obey plugin scripts
+# Cross-platform: Linux, macOS, Windows (Git Bash/MSYS2)
 set -euo pipefail
 
 OBEY_GLOBAL_DIR="${HOME}/.config/obey"
@@ -39,6 +40,14 @@ detect_stack() {
   fi
 }
 
+# Merge two JSON arrays without process substitution (cross-platform)
+# Args: $1 = JSON array string, $2 = JSON array string
+merge_json_arrays() {
+  local a="$1"
+  local b="$2"
+  echo "${a}" | jq --argjson b "${b}" '. + $b'
+}
+
 # Load all applicable rules as a JSON array
 # Args: $1 = stack filter (optional)
 load_all_rules() {
@@ -51,19 +60,23 @@ load_all_rules() {
 
   # Global rules
   if [ -f "${OBEY_GLOBAL_RULES}" ]; then
-    all_rules=$(jq -s '.[0] + .[1]' <(echo "$all_rules") "${OBEY_GLOBAL_RULES}")
+    local global
+    global=$(cat "${OBEY_GLOBAL_RULES}")
+    all_rules=$(merge_json_arrays "$all_rules" "$global")
   fi
 
   # Stack rules (filtered by current stack)
   if [ -f "${OBEY_STACK_RULES}" ] && [ "$stack" != "none" ]; then
     local stack_filtered
     stack_filtered=$(jq --arg s "$stack" '[.[] | select(.stack == $s)]' "${OBEY_STACK_RULES}")
-    all_rules=$(jq -s '.[0] + .[1]' <(echo "$all_rules") <(echo "$stack_filtered"))
+    all_rules=$(merge_json_arrays "$all_rules" "$stack_filtered")
   fi
 
   # Project rules
   if [ -f "${project_rules_path}" ]; then
-    all_rules=$(jq -s '.[0] + .[1]' <(echo "$all_rules") "${project_rules_path}")
+    local proj
+    proj=$(cat "${project_rules_path}")
+    all_rules=$(merge_json_arrays "$all_rules" "$proj")
   fi
 
   echo "$all_rules"
@@ -77,11 +90,11 @@ load_hook_rules() {
   local all_rules
   all_rules=$(load_all_rules "$stack")
 
-  jq --arg tool "$tool_name" '[.[] | select(
+  echo "$all_rules" | jq --arg tool "$tool_name" '[.[] | select(
     (.mechanism == "hook" or .mechanism == "both") and
     (.tool_matcher == $tool or .tool_matcher == "*" or
      (.tool_matcher | split("|") | any(. == $tool)))
-  )]' <(echo "$all_rules")
+  )]'
 }
 
 # Format rules as context text for injection
@@ -99,7 +112,6 @@ format_rules_as_context() {
   echo "Violating these rules damages user trust. When in doubt, ASK."
   echo ""
 
-  # Group by scope
   local global_rules stack_rules project_rules
   global_rules=$(echo "$rules" | jq -r '[.[] | select(.scope == "global")] | .[] | "- [" + .mechanism + "] " + .text')
   stack_rules=$(echo "$rules" | jq -r '[.[] | select(.scope == "stack")] | .[] | "- [" + .mechanism + "] (" + .stack + ") " + .text')
@@ -126,6 +138,11 @@ format_rules_as_context() {
   echo "=== END OBEY RULES ==="
 }
 
+# Cross-platform unique ID (no nanoseconds on Windows)
 next_rule_id() {
-  date +%s%N | cut -c1-13
+  local ts
+  ts=$(date +%s)
+  local rand
+  rand=$((RANDOM % 10000))
+  printf "%s%04d" "$ts" "$rand"
 }
