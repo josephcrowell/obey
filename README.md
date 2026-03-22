@@ -149,26 +149,64 @@ Stack detection checks for: `Cargo.toml` (rust), `package.json` (node), `pyproje
 
 Instruction rules are smart about **when** to remind — a rule about writing code only triggers before Write/Edit, not before every Bash command.
 
-## How rules survive
+## Full hook coverage
 
-| Event | What happens |
-|---|---|
-| **Session start** | All rules injected via SessionStart hook |
-| **Context compaction** | Rules re-injected via PreCompact hook |
-| **New session** | Rules loaded fresh from storage files |
-| **Tool use (hook)** | PreToolUse blocks violations |
-| **Tool use (instruction)** | PreToolUse injects relevant reminders |
+obey uses **10 hooks** to enforce rules at every point in the Claude Code lifecycle:
 
-Rules are stored in JSON files outside the conversation — they never get compressed away or forgotten.
+| Hook | Purpose | Example |
+|---|---|---|
+| **SessionStart** | Inject all rules into context | Rules visible from the start |
+| **PreToolUse** | Block violations before they happen | Blocks `git push origin main` |
+| **PreToolUse** | Inject reminders before relevant tools | "Explain reasoning before writing" before every Edit |
+| **PostToolUse** | Check output after tools run, audit log | Warn if test output contains FAIL |
+| **Stop** | Completion checklist before Claude finishes | "Did you run tests? Did you update the README?" |
+| **PreCompact** | Rules survive context compaction | Re-injected before compression |
+| **PostCompact** | Fresh injection after compaction | Rules always present |
+| **SubagentStart** | Subagents also follow rules | Background agents get the same rules |
+| **PermissionRequest** | Auto-deny based on rules | No permission prompt — just blocked |
+| **SessionEnd** | Audit trail | Logs session end to `~/.config/obey/audit/` |
+| **UserPromptSubmit** | Detect natural rule statements | Auto-saves rules when you state them |
+
+### Completion checklist (Stop hook)
+
+Rules with `stop` scope fire when Claude tries to finish:
+
+```bash
+/remember always run tests before finishing
+/remember always update the README before finishing
+/remember summarize what you did before stopping
+```
+
+Claude cannot stop until the checklist is complete.
+
+### Post-tool checks
+
+Rules can check tool output after execution:
+
+```bash
+/remember warn if test output contains failures     # checks Bash output for FAIL/ERROR
+/remember warn if TODO comments in written code      # checks Write output for TODO/FIXME
+```
+
+### Audit trail
+
+Every Bash command, file write, and edit is logged to `~/.config/obey/audit/YYYY-MM-DD.log`:
+
+```
+14:30:05 [abc12345] BASH: git push origin main
+14:30:12 [abc12345] WRITE: src/main.rs
+14:30:15 [abc12345] EDIT: src/lib.rs
+14:31:00 [abc12345] SESSION END (clear)
+```
 
 ## Natural rule detection
 
-Even without `/remember`, obey watches for rule-like language:
+Even without `/remember`, obey detects rule-like language and saves it automatically:
 
 ```
 You: "don't make repos public without asking"
-obey: (nudges Claude to suggest /remember)
-Claude: "Would you like me to save this as a persistent rule with /remember?"
+Claude: "I saved this as a rule: 'Don't make repos public without asking'.
+         Scope: global. Want to keep it or remove it?"
 ```
 
 Detected patterns: "never", "always", "don't", "make sure", "prefer", "should", "must", "from now on"

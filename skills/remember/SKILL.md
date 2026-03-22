@@ -48,13 +48,24 @@ Can this be blocked by matching a pattern in tool input?
 - Quality standards ("keep functions under 50 lines")
 - Architecture guidance ("use repository pattern")
 
-**IMPORTANT:** Even instruction-only rules should set `tool_matcher` when they relate to a specific tool,
-so the reminder gets injected right before that tool is used:
+**IMPORTANT:** Set `tool_matcher` to control WHEN the rule triggers:
 - Rules about writing/coding style → tool_matcher: `Write|Edit|MultiEdit`
 - Rules about commands/processes → tool_matcher: `Bash`
-- Rules about reading/research → tool_matcher: `none` (session start only)
+- Rules about completion/finishing → tool_matcher: `stop` (fires when Claude tries to finish)
+- Rules about checking output → tool_matcher: `post:Bash` or `post:Write` (fires after tool runs)
+- General rules → tool_matcher: `none` (session start only)
 
-Examples:
+**Completion checklist rules** (tool_matcher: `stop`):
+- "always run tests before finishing" → instruction, tool_matcher: `stop`
+- "always update the README before finishing" → instruction, tool_matcher: `stop`
+- "always commit your changes before stopping" → instruction, tool_matcher: `stop`
+- "summarize what you did before finishing" → instruction, tool_matcher: `stop`
+
+**Post-tool rules** (tool_matcher: `post:<tool>`, check output after execution):
+- "warn if test output contains failures" → instruction, tool_matcher: `post:Bash`, field: content, pattern: `FAIL|ERROR|panic`
+- "warn if TODO comments in written code" → instruction, tool_matcher: `post:Write`, field: content, pattern: `TODO|FIXME|HACK`
+
+**Pre-tool reminders** (instruction rules reminded before tool use):
 - "always explain reasoning before writing code" → instruction, tool_matcher: `Write|Edit|MultiEdit`
 - "always run tests before committing" → instruction, tool_matcher: `Bash`
 - "prefer functional style" → instruction, tool_matcher: `Write|Edit|MultiEdit`
