@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# Common functions for obey plugin scripts
+set -euo pipefail
+
+OBEY_GLOBAL_DIR="${HOME}/.config/obey"
+OBEY_GLOBAL_RULES="${OBEY_GLOBAL_DIR}/global-rules.json"
+OBEY_STACK_RULES="${OBEY_GLOBAL_DIR}/stack-rules.json"
+
+# Project rules path (relative to project root)
+OBEY_PROJECT_RULES=".claude/obey.rules.local.json"
+
+ensure_global_dir() {
+  mkdir -p "${OBEY_GLOBAL_DIR}"
+  [ -f "${OBEY_GLOBAL_RULES}" ] || echo '[]' > "${OBEY_GLOBAL_RULES}"
+  [ -f "${OBEY_STACK_RULES}" ] || echo '[]' > "${OBEY_STACK_RULES}"
+}
+
+ensure_project_rules() {
+  local project_dir="${CLAUDE_PROJECT_DIR:-$(pwd)}"
+  local rules_file="${project_dir}/${OBEY_PROJECT_RULES}"
+  if [ -d "${project_dir}/.claude" ] && [ ! -f "${rules_file}" ]; then
+    echo '[]' > "${rules_file}"
+  fi
+}
+
+get_project_rules_path() {
+  local project_dir="${CLAUDE_PROJECT_DIR:-$(pwd)}"
+  echo "${project_dir}/${OBEY_PROJECT_RULES}"
+}
+
+detect_stack() {
+  local project_dir="${CLAUDE_PROJECT_DIR:-$(pwd)}"
+  if [ -f "${project_dir}/Cargo.toml" ]; then echo "rust"
+  elif [ -f "${project_dir}/package.json" ]; then echo "node"
+  elif [ -f "${project_dir}/pyproject.toml" ] || [ -f "${project_dir}/setup.py" ] || [ -f "${project_dir}/requirements.txt" ]; then echo "python"
+  elif [ -f "${project_dir}/go.mod" ]; then echo "go"
+  elif [ -f "${project_dir}/pom.xml" ] || [ -f "${project_dir}/build.gradle" ] || [ -f "${project_dir}/build.gradle.kts" ]; then echo "java"
+  else echo "none"
+  fi
+}
+
+# Load all applicable rules as a JSON array
+# Args: $1 = stack filter (optional)
+load_all_rules() {
+  local stack="${1:-none}"
+  local all_rules="[]"
+  local project_rules_path
+  project_rules_path=$(get_project_rules_path)
+
+  ensure_global_dir
+
+  # Global rules
+  if [ -f "${OBEY_GLOBAL_RULES}" ]; then
+    all_rules=$(jq -s '.[0] + .[1]' <(echo "$all_rules") "${OBEY_GLOBAL_RULES}")
+  fi
+
+  # Stack rules (filtered by current stack)
+  if [ -f "${OBEY_STACK_RULES}" ] && [ "$stack" != "none" ]; then
+    local stack_filtered
+    stack_filtered=$(jq --arg s "$stack" '[.[] | select(.stack == $s)]' "${OBEY_STACK_RULES}")
+    all_rules=$(jq -s '.[0] + .[1]' <(echo "$all_rules") <(echo "$stack_filtered"))
+  fi
+
+  # Project rules
+  if [ -f "${project_rules_path}" ]; then
+    all_rules=$(jq -s '.[0] + .[1]' <(echo "$all_rules") "${project_rules_path}")
+  fi
+
+  echo "$all_rules"
+}
+
+# Load only hook-enforceable rules for a specific tool
+# Args: $1 = tool_name, $2 = stack
+load_hook_rules() {
+  local tool_name="${1}"
+  local stack="${2:-none}"
+  local all_rules
+  all_rules=$(load_all_rules "$stack")
+
+  jq --arg tool "$tool_name" '[.[] | select(
+    (.mechanism == "hook" or .mechanism == "both") and
+    (.tool_matcher == $tool or .tool_matcher == "*" or
+     (.tool_matcher | split("|") | any(. == $tool)))
+  )]' <(echo "$all_rules")
+}
+
+# Format rules as context text for injection
+format_rules_as_context() {
+  local rules="$1"
+  local count
+  count=$(echo "$rules" | jq 'length')
+
+  if [ "$count" -eq 0 ]; then
+    return
+  fi
+
+  echo "=== OBEY: USER RULES (${count} active) ==="
+  echo "The user has set the following rules. You MUST follow them."
+  echo "Violating these rules damages user trust. When in doubt, ASK."
+  echo ""
+
+  # Group by scope
+  local global_rules stack_rules project_rules
+  global_rules=$(echo "$rules" | jq -r '[.[] | select(.scope == "global")] | .[] | "- [" + .mechanism + "] " + .text')
+  stack_rules=$(echo "$rules" | jq -r '[.[] | select(.scope == "stack")] | .[] | "- [" + .mechanism + "] (" + .stack + ") " + .text')
+  project_rules=$(echo "$rules" | jq -r '[.[] | select(.scope == "project")] | .[] | "- [" + .mechanism + "] " + .text')
+
+  if [ -n "$global_rules" ]; then
+    echo "Global rules (always apply):"
+    echo "$global_rules"
+    echo ""
+  fi
+
+  if [ -n "$stack_rules" ]; then
+    echo "Stack rules (language-specific):"
+    echo "$stack_rules"
+    echo ""
+  fi
+
+  if [ -n "$project_rules" ]; then
+    echo "Project rules (this project only):"
+    echo "$project_rules"
+    echo ""
+  fi
+
+  echo "=== END OBEY RULES ==="
+}
+
+next_rule_id() {
+  date +%s%N | cut -c1-13
+}
