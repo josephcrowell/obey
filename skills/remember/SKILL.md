@@ -48,6 +48,19 @@ Can this be blocked by matching a pattern in tool input?
 - Quality standards ("keep functions under 50 lines")
 - Architecture guidance ("use repository pattern")
 
+**IMPORTANT:** Even instruction-only rules should set `tool_matcher` when they relate to a specific tool,
+so the reminder gets injected right before that tool is used:
+- Rules about writing/coding style → tool_matcher: `Write|Edit|MultiEdit`
+- Rules about commands/processes → tool_matcher: `Bash`
+- Rules about reading/research → tool_matcher: `none` (session start only)
+
+Examples:
+- "always explain reasoning before writing code" → instruction, tool_matcher: `Write|Edit|MultiEdit`
+- "always run tests before committing" → instruction, tool_matcher: `Bash`
+- "prefer functional style" → instruction, tool_matcher: `Write|Edit|MultiEdit`
+- "keep functions under 50 lines" → instruction, tool_matcher: `Write|Edit|MultiEdit`
+- "always ask before deleting" → instruction, tool_matcher: `Bash`
+
 If a rule is code-enforceable, use mechanism "both" (hook blocks + instruction reminds).
 
 ## Step 4: Save

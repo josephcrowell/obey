@@ -103,6 +103,25 @@ load_hook_rules() {
   rm -f "$tmp"
 }
 
+# Load instruction rules that should be reminded for a specific tool
+load_reminder_rules() {
+  local tool_name="${1}"
+  local stack="${2:-none}"
+  local tmp
+  tmp=$(mktemp)
+
+  load_all_rules "$stack" > "$tmp"
+
+  jq --arg tool "$tool_name" '[.[] | select(
+    (.mechanism == "instruction" or .mechanism == "both") and
+    .tool_matcher != "none" and
+    (.tool_matcher == $tool or .tool_matcher == "*" or
+     (.tool_matcher | split("|") | any(. == $tool)))
+  )]' "$tmp"
+
+  rm -f "$tmp"
+}
+
 # Format rules as context text for injection
 format_rules_as_context() {
   local tmp
