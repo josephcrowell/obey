@@ -1,1 +1,6 @@
+*.tmp
+tmp.*
 tmp.json
+*.swp
+*.swo
+.DS_Store
