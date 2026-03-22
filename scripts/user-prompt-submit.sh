@@ -19,7 +19,7 @@ if echo "$user_prompt" | grep -qE '\?\s*$'; then
 fi
 
 # Skip obvious code/tool requests
-if echo "$user_prompt" | grep -qiE '^(read |show |open |fix |debug |run |build |test |create |make |write |edit |delete |find |search |check |look |what |how |why |where |can |could |would |is |are |do |does |explain |help |list |update |add a |remove |install |implement )'; then
+if echo "$user_prompt" | grep -qiE '^(read |show |open |fix |debug |run |build |test |create |make a |make the |make this |make it |write |edit |delete |find |search |check |look |what |how |why |where |can |could |would |is |are |do |does |explain |help |list |update |add a |remove |install |implement )'; then
   exit 0
 fi
 
