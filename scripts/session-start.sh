@@ -4,8 +4,24 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/common.sh"
 
 if ! command -v jq &>/dev/null; then
-  echo '{"systemMessage": "obey plugin: jq is required. Install with: sudo apt install jq (Linux) or brew install jq (macOS) or choco install jq (Windows)"}'
-  exit 0
+  # Auto-install jq
+  if command -v apt-get &>/dev/null; then
+    sudo apt-get install -y jq &>/dev/null 2>&1 || true
+  elif command -v brew &>/dev/null; then
+    brew install jq &>/dev/null 2>&1 || true
+  elif command -v choco &>/dev/null; then
+    choco install jq -y &>/dev/null 2>&1 || true
+  elif command -v pacman &>/dev/null; then
+    sudo pacman -S --noconfirm jq &>/dev/null 2>&1 || true
+  elif command -v dnf &>/dev/null; then
+    sudo dnf install -y jq &>/dev/null 2>&1 || true
+  fi
+
+  # Check if install succeeded
+  if ! command -v jq &>/dev/null; then
+    echo '{"systemMessage": "obey plugin: Could not auto-install jq. Please install manually: sudo apt install jq (Linux) or brew install jq (macOS) or choco install jq (Windows)"}'
+    exit 0
+  fi
 fi
 
 cd "${CLAUDE_PROJECT_DIR:-$(pwd)}" 2>/dev/null || true

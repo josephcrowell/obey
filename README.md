@@ -71,7 +71,7 @@ claude --plugin-dir /path/to/obey
 ```
 
 ### Requirements
-- `jq` must be installed (`brew install jq` / `sudo apt install jq` / `choco install jq`)
+- `jq` — auto-installed on first run (via apt, brew, choco, pacman, or dnf)
 
 ## Commands
 
