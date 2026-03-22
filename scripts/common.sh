@@ -19,7 +19,8 @@ ensure_global_dir() {
 ensure_project_rules() {
   local project_dir="${CLAUDE_PROJECT_DIR:-$(pwd)}"
   local rules_file="${project_dir}/${OBEY_PROJECT_RULES}"
-  if [ -d "${project_dir}/.claude" ] && [ ! -f "${rules_file}" ]; then
+  mkdir -p "${project_dir}/.claude"
+  if [ ! -f "${rules_file}" ]; then
     echo '[]' > "${rules_file}"
   fi
 }
