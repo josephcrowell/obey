@@ -23,6 +23,15 @@ ensure_project_rules() {
   if [ ! -f "${rules_file}" ]; then
     echo '[]' > "${rules_file}"
   fi
+  # Auto-add to .gitignore if git repo
+  local gitignore="${project_dir}/.gitignore"
+  if [ -d "${project_dir}/.git" ] && [ -f "$gitignore" ]; then
+    if ! grep -q "obey.rules.local.json" "$gitignore" 2>/dev/null; then
+      printf '\n# obey plugin (personal rules)\n.claude/obey.rules.local.json\n' >> "$gitignore"
+    fi
+  elif [ -d "${project_dir}/.git" ] && [ ! -f "$gitignore" ]; then
+    printf '# obey plugin (personal rules)\n.claude/obey.rules.local.json\n' > "$gitignore"
+  fi
 }
 
 get_project_rules_path() {

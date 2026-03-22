@@ -56,6 +56,16 @@ case "$scope" in
   *) echo "Error: unknown scope: $scope" >&2; exit 1 ;;
 esac
 
+# Check for duplicate (same text, same scope)
+if [ -f "$target" ]; then
+  dup_count=$(jq --arg t "$text" '[.[] | select(.text == $t)] | length' "$target")
+  if [ "$dup_count" -gt 0 ]; then
+    echo "Rule already exists in ${scope} scope: ${text}"
+    echo "Use /forget to remove it first if you want to change it."
+    exit 0
+  fi
+fi
+
 tmp_rule=$(mktemp)
 echo "$rule_json" > "$tmp_rule"
 
