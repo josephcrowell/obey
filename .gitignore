@@ -4,3 +4,4 @@ tmp.json
 *.swp
 *.swo
 .DS_Store
+*.tape

@@ -9,6 +9,10 @@
 
 ---
 
+<p align="center">
+  <img src="demo.gif" alt="obey demo" width="600">
+</p>
+
 ## The problem
 
 You tell Claude "never push to main." Claude agrees. Five minutes later, Claude pushes to main.
@@ -151,21 +155,26 @@ Instruction rules are smart about **when** to remind — a rule about writing co
 
 ## Full hook coverage
 
-obey uses **10 hooks** to enforce rules at every point in the Claude Code lifecycle:
+obey hooks into **every event** in the Claude Code lifecycle — 17 hooks total:
 
-| Hook | Purpose | Example |
-|---|---|---|
-| **SessionStart** | Inject all rules into context | Rules visible from the start |
-| **PreToolUse** | Block violations before they happen | Blocks `git push origin main` |
-| **PreToolUse** | Inject reminders before relevant tools | "Explain reasoning before writing" before every Edit |
-| **PostToolUse** | Check output after tools run, audit log | Warn if test output contains FAIL |
-| **Stop** | Completion checklist before Claude finishes | "Did you run tests? Did you update the README?" |
-| **PreCompact** | Rules survive context compaction | Re-injected before compression |
-| **PostCompact** | Fresh injection after compaction | Rules always present |
-| **SubagentStart** | Subagents also follow rules | Background agents get the same rules |
-| **PermissionRequest** | Auto-deny based on rules | No permission prompt — just blocked |
-| **SessionEnd** | Audit trail | Logs session end to `~/.config/obey/audit/` |
-| **UserPromptSubmit** | Detect natural rule statements | Auto-saves rules when you state them |
+| Hook | Purpose |
+|---|---|
+| **SessionStart** | Inject all rules into context at session start |
+| **InstructionsLoaded** | Re-inject rules when CLAUDE.md loads or reloads |
+| **UserPromptSubmit** | Detect natural rule statements, auto-save them |
+| **PreToolUse** | Block violations + inject reminders before tools |
+| **PermissionRequest** | Auto-deny actions that violate rules |
+| **PostToolUse** | Check output for violations + audit trail |
+| **PostToolUseFailure** | Check if failure relates to a rule violation |
+| **SubagentStart** | Inject rules into subagent context |
+| **SubagentStop** | Audit subagent completion |
+| **Stop** | Completion checklist — Claude can't finish until done |
+| **PreCompact** | Rules survive context compaction |
+| **PostCompact** | Fresh injection after compaction |
+| **TaskCompleted** | Per-task completion checklist |
+| **ConfigChange** | Remind about rules when settings change |
+| **Notification** | Remind about active rules when idle |
+| **SessionEnd** | Audit session end |
 
 ### Completion checklist (Stop hook)
 
