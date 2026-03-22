@@ -94,7 +94,7 @@ Save a persistent rule.
 
 **Two enforcement types:**
 - **hook** — actively blocks violations (e.g., blocks `git push origin main`)
-- **instruction** — injected as reminder at session start (e.g., "prefer functional style")
+- **instruction** — injected as reminder at session start AND right before the relevant tool is used (e.g., "explain reasoning before writing code" reminds you every time Claude is about to Write/Edit)
 - **both** — blocked AND reminded
 
 ### `/rules [flags]`
@@ -140,11 +140,14 @@ Stack detection checks for: `Cargo.toml` (rust), `package.json` (node), `pyproje
 - Editing `.env` files
 - Any custom pattern you define
 
-**Instruction-enforced (injected as reminder):**
-- Style preferences ("prefer tabs over spaces")
-- Process rules ("always explain before coding")
-- Quality standards ("keep functions under 50 lines")
-- Architecture guidance ("use repository pattern")
+**Instruction-enforced (reminded at the right moment):**
+- Style preferences ("prefer tabs over spaces") → reminded before every Write/Edit
+- Process rules ("always explain before coding") → reminded before every Write/Edit
+- Quality standards ("keep functions under 50 lines") → reminded before every Write/Edit
+- Command rules ("always run tests before committing") → reminded before every Bash command
+- General guidance ("keep responses short") → reminded at session start only
+
+Instruction rules are smart about **when** to remind — a rule about writing code only triggers before Write/Edit, not before every Bash command.
 
 ## How rules survive
 
@@ -153,7 +156,8 @@ Stack detection checks for: `Cargo.toml` (rust), `package.json` (node), `pyproje
 | **Session start** | All rules injected via SessionStart hook |
 | **Context compaction** | Rules re-injected via PreCompact hook |
 | **New session** | Rules loaded fresh from storage files |
-| **Tool use** | PreToolUse hook checks hook-enforced rules |
+| **Tool use (hook)** | PreToolUse blocks violations |
+| **Tool use (instruction)** | PreToolUse injects relevant reminders |
 
 Rules are stored in JSON files outside the conversation — they never get compressed away or forgotten.
 
