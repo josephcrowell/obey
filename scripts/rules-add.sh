@@ -56,11 +56,16 @@ case "$scope" in
   *) echo "Error: unknown scope: $scope" >&2; exit 1 ;;
 esac
 
+tmp_rule=$(mktemp)
+echo "$rule_json" > "$tmp_rule"
+
 if [ -f "$target" ]; then
-  jq --argjson rule "$rule_json" '. + [$rule]' "$target" > "${target}.tmp" && mv "${target}.tmp" "$target"
+  jq --slurpfile rule "$tmp_rule" '. + [$rule[0]]' "$target" > "${target}.tmp" && mv "${target}.tmp" "$target"
 else
   echo "[$rule_json]" > "$target"
 fi
+
+rm -f "$tmp_rule"
 
 echo "Rule saved:"
 echo "  Text: ${text}"

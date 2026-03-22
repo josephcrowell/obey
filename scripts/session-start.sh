@@ -3,27 +3,30 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/common.sh"
 
-# Check jq dependency
 if ! command -v jq &>/dev/null; then
-  echo '{"systemMessage": "obey plugin: jq is required but not installed. Install with: sudo apt install jq (Linux) or brew install jq (macOS)"}'
+  echo '{"systemMessage": "obey plugin: jq is required. Install with: sudo apt install jq (Linux) or brew install jq (macOS) or choco install jq (Windows)"}'
   exit 0
 fi
 
 cd "${CLAUDE_PROJECT_DIR:-$(pwd)}" 2>/dev/null || true
 
 stack=$(detect_stack)
-rules=$(load_all_rules "$stack")
-count=$(echo "$rules" | jq 'length')
+tmp_rules=$(mktemp)
+load_all_rules "$stack" > "$tmp_rules"
+count=$(jq 'length' "$tmp_rules")
 
 if [ "$count" -eq 0 ]; then
+  rm -f "$tmp_rules"
   exit 0
 fi
 
-context=$(format_rules_as_context "$rules")
-context_json=$(echo "$context" | jq -Rs .)
+context=$(cat "$tmp_rules" | format_rules_as_context)
+rm -f "$tmp_rules"
 
-cat <<EOF
-{"additionalContext": ${context_json}}
-EOF
+tmp_ctx=$(mktemp)
+echo "$context" > "$tmp_ctx"
+context_json=$(jq -Rs '.' "$tmp_ctx")
+rm -f "$tmp_ctx"
 
+echo "{\"additionalContext\": ${context_json}}"
 exit 0

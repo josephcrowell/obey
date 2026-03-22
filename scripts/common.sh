@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Common functions for obey plugin scripts
-# Cross-platform: Linux, macOS, Windows (Git Bash/MSYS2)
+# Cross-platform: Linux, macOS, Windows (Git Bash/MSYS2/WSL)
+# NOTE: Avoids pipe-based jq operations — uses temp files instead
+# because jq uses /proc/fd/ internally which doesn't exist on Windows
 set -euo pipefail
 
 OBEY_GLOBAL_DIR="${HOME}/.config/obey"
 OBEY_GLOBAL_RULES="${OBEY_GLOBAL_DIR}/global-rules.json"
 OBEY_STACK_RULES="${OBEY_GLOBAL_DIR}/stack-rules.json"
-
-# Project rules path (relative to project root)
 OBEY_PROJECT_RULES=".claude/obey.rules.local.json"
 
 ensure_global_dir() {
@@ -40,70 +40,71 @@ detect_stack() {
   fi
 }
 
-# Merge two JSON arrays without process substitution (cross-platform)
-# Args: $1 = JSON array string, $2 = JSON array string
-merge_json_arrays() {
-  local a="$1"
-  local b="$2"
-  echo "${a}" | jq --argjson b "${b}" '. + $b'
-}
-
 # Load all applicable rules as a JSON array
-# Args: $1 = stack filter (optional)
+# Uses temp files instead of pipes to avoid /proc/fd/ issues on Windows
 load_all_rules() {
   local stack="${1:-none}"
-  local all_rules="[]"
-  local project_rules_path
-  project_rules_path=$(get_project_rules_path)
+  local tmp
+  tmp=$(mktemp)
+  echo '[]' > "$tmp"
 
   ensure_global_dir
 
   # Global rules
   if [ -f "${OBEY_GLOBAL_RULES}" ]; then
-    local global
-    global=$(cat "${OBEY_GLOBAL_RULES}")
-    all_rules=$(merge_json_arrays "$all_rules" "$global")
+    jq -s '.[0] + .[1]' "$tmp" "${OBEY_GLOBAL_RULES}" > "${tmp}.new" && mv "${tmp}.new" "$tmp"
   fi
 
   # Stack rules (filtered by current stack)
   if [ -f "${OBEY_STACK_RULES}" ] && [ "$stack" != "none" ]; then
-    local stack_filtered
-    stack_filtered=$(jq --arg s "$stack" '[.[] | select(.stack == $s)]' "${OBEY_STACK_RULES}")
-    all_rules=$(merge_json_arrays "$all_rules" "$stack_filtered")
+    local tmp_stack
+    tmp_stack=$(mktemp)
+    jq --arg s "$stack" '[.[] | select(.stack == $s)]' "${OBEY_STACK_RULES}" > "$tmp_stack"
+    jq -s '.[0] + .[1]' "$tmp" "$tmp_stack" > "${tmp}.new" && mv "${tmp}.new" "$tmp"
+    rm -f "$tmp_stack"
   fi
 
   # Project rules
+  local project_rules_path
+  project_rules_path=$(get_project_rules_path)
   if [ -f "${project_rules_path}" ]; then
-    local proj
-    proj=$(cat "${project_rules_path}")
-    all_rules=$(merge_json_arrays "$all_rules" "$proj")
+    jq -s '.[0] + .[1]' "$tmp" "${project_rules_path}" > "${tmp}.new" && mv "${tmp}.new" "$tmp"
   fi
 
-  echo "$all_rules"
+  cat "$tmp"
+  rm -f "$tmp"
 }
 
 # Load only hook-enforceable rules for a specific tool
-# Args: $1 = tool_name, $2 = stack
 load_hook_rules() {
   local tool_name="${1}"
   local stack="${2:-none}"
-  local all_rules
-  all_rules=$(load_all_rules "$stack")
+  local tmp
+  tmp=$(mktemp)
 
-  echo "$all_rules" | jq --arg tool "$tool_name" '[.[] | select(
+  load_all_rules "$stack" > "$tmp"
+
+  jq --arg tool "$tool_name" '[.[] | select(
     (.mechanism == "hook" or .mechanism == "both") and
     (.tool_matcher == $tool or .tool_matcher == "*" or
      (.tool_matcher | split("|") | any(. == $tool)))
-  )]'
+  )]' "$tmp"
+
+  rm -f "$tmp"
 }
 
 # Format rules as context text for injection
 format_rules_as_context() {
-  local rules="$1"
+  local tmp
+  tmp=$(mktemp)
+  # Write rules to temp file to avoid pipe issues
+  cat > "$tmp"
+
   local count
-  count=$(echo "$rules" | jq 'length')
+  count=$(jq 'length' "$tmp")
 
   if [ "$count" -eq 0 ]; then
+    rm -f "$tmp"
     return
   fi
 
@@ -113,9 +114,9 @@ format_rules_as_context() {
   echo ""
 
   local global_rules stack_rules project_rules
-  global_rules=$(echo "$rules" | jq -r '[.[] | select(.scope == "global")] | .[] | "- [" + .mechanism + "] " + .text')
-  stack_rules=$(echo "$rules" | jq -r '[.[] | select(.scope == "stack")] | .[] | "- [" + .mechanism + "] (" + .stack + ") " + .text')
-  project_rules=$(echo "$rules" | jq -r '[.[] | select(.scope == "project")] | .[] | "- [" + .mechanism + "] " + .text')
+  global_rules=$(jq -r '[.[] | select(.scope == "global")] | .[] | "- [" + .mechanism + "] " + .text' "$tmp")
+  stack_rules=$(jq -r '[.[] | select(.scope == "stack")] | .[] | "- [" + .mechanism + "] (" + .stack + ") " + .text' "$tmp")
+  project_rules=$(jq -r '[.[] | select(.scope == "project")] | .[] | "- [" + .mechanism + "] " + .text' "$tmp")
 
   if [ -n "$global_rules" ]; then
     echo "Global rules (always apply):"
@@ -136,9 +137,9 @@ format_rules_as_context() {
   fi
 
   echo "=== END OBEY RULES ==="
+  rm -f "$tmp"
 }
 
-# Cross-platform unique ID (no nanoseconds on Windows)
 next_rule_id() {
   local ts
   ts=$(date +%s)

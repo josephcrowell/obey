@@ -5,23 +5,28 @@ source "${SCRIPT_DIR}/common.sh"
 
 cd "${CLAUDE_PROJECT_DIR:-$(pwd)}" 2>/dev/null || true
 
-input=$(cat)
-tool_name=$(echo "$input" | jq -r '.tool_name // ""')
+# Read input to temp file (avoids pipe/fd issues on Windows)
+tmp_input=$(mktemp)
+cat > "$tmp_input"
+
+tool_name=$(jq -r '.tool_name // ""' "$tmp_input")
 
 stack=$(detect_stack)
-rules=$(load_hook_rules "$tool_name" "$stack")
-count=$(echo "$rules" | jq 'length')
+tmp_rules=$(mktemp)
+load_hook_rules "$tool_name" "$stack" > "$tmp_rules"
+count=$(jq 'length' "$tmp_rules")
 
 if [ "$count" -eq 0 ]; then
+  rm -f "$tmp_input" "$tmp_rules"
   exit 0
 fi
 
 violations=""
 
 for i in $(seq 0 $((count - 1))); do
-  field=$(echo "$rules" | jq -r ".[$i].field")
-  pattern=$(echo "$rules" | jq -r ".[$i].pattern")
-  rule_text=$(echo "$rules" | jq -r ".[$i].text")
+  field=$(jq -r ".[$i].field" "$tmp_rules")
+  pattern=$(jq -r ".[$i].pattern" "$tmp_rules")
+  rule_text=$(jq -r ".[$i].text" "$tmp_rules")
 
   if [ "$pattern" = "none" ] || [ "$pattern" = "null" ] || [ -z "$pattern" ]; then
     continue
@@ -30,14 +35,14 @@ for i in $(seq 0 $((count - 1))); do
   value=""
   case "$field" in
     command)
-      value=$(echo "$input" | jq -r '.tool_input.command // ""')
+      value=$(jq -r '.tool_input.command // ""' "$tmp_input")
       ;;
     file_path)
-      value=$(echo "$input" | jq -r '.tool_input.file_path // ""')
+      value=$(jq -r '.tool_input.file_path // ""' "$tmp_input")
       ;;
     content)
-      value=$(echo "$input" | jq -r '(.tool_input.content // "") + (.tool_input.new_string // "")')
-      edits=$(echo "$input" | jq -r '[.tool_input.edits[]?.new_string // ""] | join(" ")' 2>/dev/null || echo "")
+      value=$(jq -r '(.tool_input.content // "") + (.tool_input.new_string // "")' "$tmp_input")
+      edits=$(jq -r '[.tool_input.edits[]?.new_string // ""] | join(" ")' "$tmp_input" 2>/dev/null || echo "")
       value="${value} ${edits}"
       ;;
   esac
@@ -49,6 +54,8 @@ for i in $(seq 0 $((count - 1))); do
     violations="${violations}Rule violated: ${rule_text}"
   fi
 done
+
+rm -f "$tmp_input" "$tmp_rules"
 
 if [ -n "$violations" ]; then
   message=$(printf "**obey: BLOCKED**\n\n%b\n\nThe user has explicitly set this rule. Do NOT retry the same action.\nAsk the user if they want to make an exception." "$violations")

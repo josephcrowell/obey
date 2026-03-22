@@ -1,7 +1,7 @@
 {
   "name": "obey",
   "description": "Makes Claude actually follow your rules. Save rules with natural language, enforce them with hooks, remember them across sessions.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": {
     "name": "Lexxes-Projects",
     "url": "https://github.com/Lexxes-Projects"
