@@ -13,15 +13,28 @@ The user wants to remove a rule. Input: $ARGUMENTS
 
 ### If the input looks like a rule ID (a long number):
 
+In Claude Code:
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/rules-remove.sh --id "$ARGUMENTS"
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/rules-remove.sh" --id "$ARGUMENTS"
+```
+
+In Antigravity (using [obey_cli.py](../../antigravity/obey_cli.py) relative to this skill's plugin directory):
+```bash
+python3 "<plugin-dir>/antigravity/obey_cli.py" remove --project-dir "$(pwd)" --id "$ARGUMENTS"
 ```
 
 ### If the input is text (keyword search):
 
 First search for matching rules:
+
+In Claude Code:
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/rules-list.sh --search "$ARGUMENTS"
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/rules-list.sh" --search "$ARGUMENTS"
+```
+
+In Antigravity:
+```bash
+python3 "<plugin-dir>/antigravity/obey_cli.py" list --project-dir "$(pwd)" --search "$ARGUMENTS"
 ```
 
 If exactly one match across all scopes, remove it directly using its ID.

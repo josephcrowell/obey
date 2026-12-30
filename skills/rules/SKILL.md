@@ -12,8 +12,15 @@ Show the user their active rules.
 ## Process
 
 Run the list script:
+
+In Claude Code:
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/rules-list.sh --filter "all"
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/rules-list.sh" --filter "all"
+```
+
+In Antigravity (using [obey_cli.py](../../antigravity/obey_cli.py) relative to this skill's plugin directory):
+```bash
+python3 "<plugin-dir>/antigravity/obey_cli.py" list --project-dir "$(pwd)" --filter "all"
 ```
 
 If `$ARGUMENTS` contains `--global`, `--local`, `--project`, or `--stack`, pass that as the filter instead of "all".

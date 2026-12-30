@@ -5,3 +5,6 @@ tmp.json
 *.swo
 .DS_Store
 *.tape
+__pycache__/
+*.pyc
+.pytest_cache/

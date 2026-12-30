@@ -76,6 +76,29 @@ claude --plugin-dir /path/to/obey
 
 ### Requirements
 - `jq` — auto-installed on first run (via apt, brew, choco, pacman, or dnf)
+- For Antigravity: Python 3.10+ (standard library only, no `jq` needed; `grep` is used for POSIX ERE parity when present)
+
+### Antigravity
+
+Install as a native Antigravity plugin into `~/.gemini/config/plugins/obey`:
+
+```bash
+./install-antigravity.sh          # copy plugin files (default)
+./install-antigravity.sh --link   # symlink checkout for local development
+./install-antigravity.sh --uninstall
+```
+
+All existing Claude Code obey rules (`~/.config/obey/global-rules.json`, `~/.config/obey/stack-rules.json`, and `<project>/.claude/obey.rules.local.json`) are loaded automatically, alongside optional `<project>/.agents/obey.rules.local.json`. Claude Code tool matchers (`Bash`, `Write|Edit|MultiEdit`) are mapped automatically to Antigravity tools (`run_command`, `write_file`, `edit_file`, `write_to_file`, `replace_file_content`, `multi_replace_file_content`), and commands wrapped by `token-saver` are unwrapped before pattern matching.
+
+Antigravity lifecycle hooks wired in root `hooks.json`:
+
+| Hook | Purpose |
+|---|---|
+| **SessionStart** | Inject all global, stack, and project rules via `injectSteps` |
+| **PreInvocation** | Detect natural rule statements once per turn (`invocationNum == 0`) |
+| **PreToolUse** | Block violations with `decision: "deny"` using POSIX ERE matching |
+| **PostToolUse** | Record commands and file edits to `~/.config/obey/audit/YYYY-MM-DD.log` |
+| **Stop** | Enforce `stop` completion checklists with `decision: "continue"` |
 
 ## Commands
 

@@ -76,10 +76,10 @@ If a rule is code-enforceable, use mechanism "both" (hook blocks + instruction r
 
 ## Step 4: Save
 
-Run this command (fill in the values you determined):
+In Claude Code (`CLAUDE_PLUGIN_ROOT` is set), run:
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/rules-add.sh \
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/rules-add.sh" \
   --scope "SCOPE" \
   --stack "STACK_OR_NONE" \
   --mechanism "MECHANISM" \
@@ -88,6 +88,22 @@ bash ${CLAUDE_PLUGIN_ROOT}/scripts/rules-add.sh \
   --pattern "PATTERN_OR_NONE" \
   --text "THE FULL RULE TEXT"
 ```
+
+In Antigravity (using [obey_cli.py](../../antigravity/obey_cli.py) relative to this skill's plugin directory), run:
+
+```bash
+python3 "<plugin-dir>/antigravity/obey_cli.py" add \
+  --project-dir "$(pwd)" \
+  --scope "SCOPE" \
+  --stack "STACK_OR_NONE" \
+  --mechanism "MECHANISM" \
+  --tool-matcher "TOOL_OR_NONE" \
+  --field "FIELD_OR_NONE" \
+  --pattern "PATTERN_OR_NONE" \
+  --text "THE FULL RULE TEXT"
+```
+
+Note: Antigravity automatically maps Claude tool matchers (`Bash` <-> `run_command`, `Write|Edit|MultiEdit` <-> `write_file|edit_file`), so using `Bash` or `Write|Edit|MultiEdit` keeps rules portable between both tools.
 
 ## Step 5: Confirm
 

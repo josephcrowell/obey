@@ -1,0 +1,17 @@
+{
+  "name": "obey",
+  "displayName": "Obey",
+  "version": "0.9.0",
+  "description": "Stores, injects, and actively enforces user rules across sessions with lifecycle hooks and /remember, /rules, and /forget skills.",
+  "author": {
+    "name": "Lexxes-Projects",
+    "url": "https://github.com/Lexxes-Projects"
+  },
+  "homepage": "https://github.com/josephcrowell/obey",
+  "repository": "https://github.com/josephcrowell/obey",
+  "suggestedPrompts": [
+    "Show all my active obey rules",
+    "Remember: never force push to main",
+    "Forget a rule by keyword or ID"
+  ]
+}
