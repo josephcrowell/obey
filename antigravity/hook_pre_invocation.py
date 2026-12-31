@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Antigravity PreInvocation hook for obey: detect natural rule statements.
+"""Antigravity PreInvocation hook for obey: conservative rule-statement detection.
 
-Runs only on invocationNum == 0 (the start of a user turn) so it behaves like
-Claude Code's UserPromptSubmit hook without repeating after tool calls.
+Runs only on invocationNum == 0 (the start of a user turn) and triggers only on
+explicit standing-rule phrasing so normal task prompts do not cause rule-pollution
+fatigue. Suggests /remember rather than silently auto-saving one-off instructions.
 """
 
 from __future__ import annotations
@@ -16,29 +17,32 @@ _SKIP_PREFIX_RE = re.compile(
     r"^(read |show |open |fix |debug |run |build |test |create |make a |make the "
     r"|make this |make it |write |edit |delete |find |search |check |look |what "
     r"|how |why |where |can |could |would |is |are |do |does |explain |help |list "
-    r"|update |add a |remove |install |implement )",
+    r"|update |add |remove |install |implement |port |status\b)",
     re.IGNORECASE,
 )
 
 _SKIP_COMMAND_RE = re.compile(r"^/(remember|forget|rules)\b", re.IGNORECASE)
 
+# Explicit standing-rule phrasing at the start of the prompt (avoids false triggers
+# on casual mid-sentence words like "should", "important", or "rule 12345").
 _RULE_SIGNAL_RE = re.compile(
-    r"(never|always|don'?t|do not|make sure|prefer|should|must|ensure"
-    r"|stop doing|from now|rule[: ]|remember[: ]|important|please don)",
+    r"^(?:"
+    r"(?:please\s+)?(?:never|always|do not|don't)\s+"
+    r"|from now on\b"
+    r"|going forward\b"
+    r"|stop doing\b"
+    r"|remember:\s*"
+    r"|remember to (?:always|never)\b"
+    r"|rule:\s*"
+    r"|make sure (?:you )?(?:always|never)\b"
+    r")",
     re.IGNORECASE,
 )
 
 _REMINDER_TEXT = (
-    "OBEY PLUGIN: The user's message appears to contain a rule or persistent instruction. "
-    "You MUST do the following:\n\n"
-    "1. IMMEDIATELY use /remember to save it as a persistent rule "
-    "(determine the correct scope and enforcement)\n"
-    "2. After saving, tell the user: "
-    "'I saved this as a rule: [rule text]. Scope: [global/stack/project]. "
-    "Want to keep it or remove it?'\n"
-    "3. If the user wants to remove it, use /forget\n\n"
-    "Do NOT just suggest /remember - actually run it now. "
-    "The user expects rules to be saved when they state them."
+    "OBEY PLUGIN: The user's message looks like a standing rule or persistent instruction. "
+    "Ask whether they want it saved as a persistent rule with /remember (stating the proposed "
+    "scope and enforcement) rather than silently auto-saving a one-off task instruction."
 )
 
 

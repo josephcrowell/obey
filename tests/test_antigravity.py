@@ -312,6 +312,40 @@ def test_pre_tool_use_blocks_write_and_edit_file_path_and_content(env_dirs: tupl
     )
     assert resp_ok == {}
 
+    # Editing around an existing violation without adding new ones passes (net-diff check)
+    resp_context = hook_pre_tool_use.build_response(
+        {
+            "workspacePaths": [str(project_dir)],
+            "toolCall": {
+                "id": "e3",
+                "name": "edit_file",
+                "args": {
+                    "Path": str(project_dir / "test.cpp"),
+                    "Target": "QTest::q" + "Wait(100);\nold_line();\n",
+                    "Replacement": "QTest::q" + "Wait(100);\nnew_line();\n",
+                },
+            },
+        }
+    )
+    assert resp_context == {}
+
+    # Removing one of two occurrences passes (net count decreases)
+    resp_remove = hook_pre_tool_use.build_response(
+        {
+            "workspacePaths": [str(project_dir)],
+            "toolCall": {
+                "id": "e4",
+                "name": "edit_file",
+                "args": {
+                    "Path": str(project_dir / "test.cpp"),
+                    "Target": "QTest::q" + "Wait(100);\nQTest::q" + "Wait(200);\n",
+                    "Replacement": "QTest::q" + "Wait(100);\nQTRY_VERIFY(ok);\n",
+                },
+            },
+        }
+    )
+    assert resp_remove == {}
+
 
 def test_pre_invocation_debounces_and_detects_rule_statements(env_dirs: tuple[Path, Path]):
     # Natural rule statement on invocationNum == 0 triggers
@@ -329,20 +363,23 @@ def test_pre_invocation_debounces_and_detects_rule_statements(env_dirs: tuple[Pa
         == {}
     )
 
-    # Questions, short prompts, tool commands, and /remember do NOT trigger
+    # Questions, short prompts, casual mid-sentence words, and /remember do NOT trigger
     for skipped in (
         "short",
         "Should we always run tests?",
         "fix the failing build always",
         "/remember never force push",
+        "add 192.168.1.28 to rule 17982023296941",
+        "we should probably add a block mode",
     ):
         assert hook_pre_invocation.build_response({"invocationNum": 0, "lastUserInput": skipped}) == {}
 
-    # "make sure" must trigger (not skipped by "make a/the/this/it")
+    # Explicit standing-rule "make sure you always..." triggers conservative suggestion
     resp_ms = hook_pre_invocation.build_response(
-        {"invocationNum": 0, "lastUserInput": "make sure you run pytest before staging"}
+        {"invocationNum": 0, "lastUserInput": "make sure you always run pytest before staging"}
     )
     assert "injectSteps" in resp_ms
+    assert "Ask whether they want it saved" in resp_ms["injectSteps"][0]["systemMessage"]["systemMessage"]
 
 
 def test_post_tool_use_writes_audit_log_and_returns_empty(env_dirs: tuple[Path, Path]):

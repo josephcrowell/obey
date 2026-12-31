@@ -19,6 +19,7 @@ import shlex
 import shutil
 import subprocess
 import time
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -310,26 +311,78 @@ def extract_field_value(tool_name: str, args: dict[str, Any], field: str) -> str
         return raw if isinstance(raw, str) else ""
 
     if field == "content":
-        parts: list[str] = []
-        for key in ("Content", "CodeContent", "Replacement", "ReplacementContent", "content", "new_string"):
-            val = args.get(key)
-            if isinstance(val, str) and val:
-                parts.append(val)
-        for list_key, item_key in (
-            ("Edits", "Replacement"),
-            ("ReplacementChunks", "ReplacementContent"),
-            ("edits", "new_string"),
-        ):
-            items = args.get(list_key)
-            if isinstance(items, list):
-                for item in items:
-                    if isinstance(item, dict):
-                        val = item.get(item_key)
-                        if isinstance(val, str) and val:
-                            parts.append(val)
-        return "\n".join(parts)
+        return extract_added_content(tool_name, args)
 
     return ""
+
+
+def _added_lines(old: str, new: str) -> list[str]:
+    """Return lines whose count increased from old to new."""
+    old_counts = Counter(old.splitlines())
+    new_counts = Counter(new.splitlines())
+    added: list[str] = []
+    for line, count in (new_counts - old_counts).items():
+        added.extend([line] * count)
+    return added
+
+
+def extract_added_content(tool_name: str, args: dict[str, Any]) -> str:
+    """Extract only net-added content lines from write/edit tool arguments.
+
+    Prevents false positives when editing existing files that already contain a
+    disallowed token on untouched context lines or when removing occurrences.
+    """
+    if not isinstance(args, dict):
+        return ""
+
+    pairs: list[tuple[str, str]] = []
+    if tool_name in ("write_file", "write_to_file", "Write"):
+        raw_path = args.get("Path") or args.get("TargetFile") or args.get("file_path") or ""
+        old = ""
+        if isinstance(raw_path, str) and raw_path:
+            try:
+                old = Path(raw_path).read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                old = ""
+        new = args.get("Content") or args.get("CodeContent") or args.get("content") or ""
+        if isinstance(new, str) and new:
+            pairs.append((old, new))
+    elif tool_name in ("edit_file", "Edit", "MultiEdit"):
+        edits = args.get("Edits") or args.get("edits")
+        if isinstance(edits, list):
+            for item in edits:
+                if isinstance(item, dict):
+                    old = str(item.get("Target") or item.get("old_string") or "")
+                    new = str(item.get("Replacement") or item.get("new_string") or "")
+                    if new:
+                        pairs.append((old, new))
+        else:
+            old = str(args.get("Target") or args.get("old_string") or "")
+            new = str(args.get("Replacement") or args.get("new_string") or "")
+            if new:
+                pairs.append((old, new))
+    elif tool_name == "replace_file_content":
+        old = str(args.get("TargetContent") or "")
+        new = str(args.get("ReplacementContent") or "")
+        if new:
+            pairs.append((old, new))
+    elif tool_name == "multi_replace_file_content":
+        chunks = args.get("ReplacementChunks")
+        if isinstance(chunks, list):
+            for chunk in chunks:
+                if isinstance(chunk, dict):
+                    old = str(chunk.get("TargetContent") or "")
+                    new = str(chunk.get("ReplacementContent") or "")
+                    if new:
+                        pairs.append((old, new))
+
+    added_all: list[str] = []
+    for old, new in pairs:
+        if old:
+            added_all.extend(_added_lines(old, new))
+        else:
+            added_all.append(new)
+    return "\n".join(added_all)
 
 
 def match_pattern(value: str, pattern: str) -> bool:
